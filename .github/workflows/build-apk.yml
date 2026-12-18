@@ -27,46 +27,6 @@ jobs:
               with open(fp, "w", encoding="utf-8") as f:
                   f.write(content.strip() + "\n")
 
-          def rt(t):
-              return re.sub(r'[إأآا]', 'ا', re.sub(r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]', '', t))
-
-          # Build SQLite DB
-          db_p = os.path.join(ROOT, "app/src/main/assets/database/quran_master.db")
-          os.makedirs(os.path.dirname(db_p), exist_ok=True)
-          conn = sqlite3.connect(db_p)
-          c = conn.cursor()
-          c.execute("CREATE TABLE surahs (number INTEGER PRIMARY KEY NOT NULL, nameArabic TEXT NOT NULL, revelationType TEXT NOT NULL, ayahCount INTEGER NOT NULL, startPage INTEGER NOT NULL)")
-          c.execute("CREATE TABLE ayahs (id INTEGER PRIMARY KEY NOT NULL, surahNumber INTEGER NOT NULL, ayahNumber INTEGER NOT NULL, textUthmani TEXT NOT NULL, textPlain TEXT NOT NULL, pageNumber INTEGER NOT NULL, juzNumber INTEGER NOT NULL, hizbQuarter INTEGER NOT NULL)")
-          c.execute("CREATE VIRTUAL TABLE ayahs_fts USING fts4(textPlain, content='ayahs')")
-          c.execute("CREATE TABLE tafsir (ayahId INTEGER PRIMARY KEY NOT NULL, muyassarText TEXT NOT NULL, saadiText TEXT)")
-          c.execute("CREATE TABLE hadiths (id INTEGER PRIMARY KEY NOT NULL, book TEXT NOT NULL, chapter TEXT NOT NULL, textArabic TEXT NOT NULL, narrator TEXT NOT NULL, explanation TEXT NOT NULL)")
-          c.execute("CREATE TABLE radios (id INTEGER PRIMARY KEY NOT NULL, name TEXT NOT NULL, streamUrl TEXT NOT NULL)")
-
-          c.execute("INSERT INTO surahs VALUES (1, 'الفاتحة', 'مكية', 7, 1)")
-          fatihah = [
-              "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-              "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
-              "الرَّحْمَٰنِ الرَّحِيمِ",
-              "مَالِكِ يَوْمِ الدِّينِ",
-              "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
-              "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ",
-              "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"
-          ]
-          for i, txt in enumerate(fatihah, 1):
-              c.execute("INSERT INTO ayahs VALUES (?, 1, ?, ?, ?, 1, 1, 1)", (i, i, txt, rt(txt)))
-              c.execute("INSERT INTO tafsir VALUES (?, ?, NULL)", (i, f"تفسير ميسر للآية رقم {i} من سورة الفاتحة."))
-          c.execute("INSERT INTO ayahs_fts(ayahs_fts) VALUES('rebuild')")
-          c.execute("INSERT INTO hadiths VALUES (1, 'الأربعون النووية', 'النية', 'إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى...', 'عمر بن الخطاب رضي الله عنه', 'أصل عظيم في الإسلام وعليه مدار قبول الأعمال.')")
-          c.executemany("INSERT INTO radios VALUES (?, ?, ?)", [
-              (1, "إذاعة القرآن الكريم - القاهرة", "https://stream.radiojar.com/8s5u5tpdtwzuv"),
-              (2, "إذاعة الشيخ ماهر المعيقلي", "https://backup.qurango.net/radio/maher"),
-              (3, "إذاعة الشيخ مشاري العفاسي", "https://backup.qurango.net/radio/mishary"),
-              (4, "إذاعة الشيخ عبد الباسط عبد الصمد", "https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad"),
-              (5, "إذاعة تلاوات خاشعة", "https://backup.qurango.net/radio/salma")
-          ])
-          conn.commit()
-          conn.close()
-
           wf("settings.gradle.kts", '''
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement {
@@ -109,8 +69,8 @@ jobs:
                   applicationId = "com.hanyakl.risalakhair"
                   minSdk = 24
                   targetSdk = 35
-                  versionCode = 1
-                  versionName = "1.0.0"
+                  versionCode = 2
+                  versionName = "1.0.1"
                   resourceConfigurations += listOf("ar", "en")
               }
               compileOptions {
@@ -126,10 +86,6 @@ jobs:
               implementation("androidx.compose.material3:material3")
               implementation("androidx.compose.material:material-icons-extended")
               implementation("androidx.activity:activity-compose:1.9.3")
-              val room = "2.6.1"
-              implementation("androidx.room:room-runtime:$room")
-              implementation("androidx.room:room-ktx:$room")
-              ksp("androidx.room:room-compiler:$room")
               val media3 = "1.4.1"
               implementation("androidx.media3:media3-exoplayer:$media3")
               implementation("androidx.media3:media3-session:$media3")
@@ -150,6 +106,7 @@ jobs:
                   android:allowBackup="true"
                   android:label="رسالة خير"
                   android:supportsRtl="true"
+                  android:usesCleartextTraffic="true"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <activity android:name=".MainActivity" android:exported="true">
                       <intent-filter>
@@ -175,63 +132,6 @@ jobs:
           import android.app.Application
           import dagger.hilt.android.HiltAndroidApp
           @HiltAndroidApp class RisalaApp : Application()
-          ''')
-
-          wf(f"{PKG}/data/local/entity/Entities.kt", '''
-          package com.hanyakl.risalakhair.data.local.entity
-          import androidx.room.*
-          @Entity(tableName = "surahs") data class SurahEntity(@PrimaryKey val number: Int, val nameArabic: String, val revelationType: String, val ayahCount: Int, val startPage: Int)
-          @Entity(tableName = "ayahs") data class AyahEntity(@PrimaryKey val id: Int, val surahNumber: Int, val ayahNumber: Int, val textUthmani: String, val textPlain: String, val pageNumber: Int, val juzNumber: Int, val hizbQuarter: Int)
-          @Fts4(contentEntity = AyahEntity::class) @Entity(tableName = "ayahs_fts") data class AyahFtsEntity(@ColumnInfo(name = "textPlain") val textPlain: String)
-          @Entity(tableName = "tafsir") data class TafsirEntity(@PrimaryKey val ayahId: Int, val muyassarText: String, val saadiText: String? = null)
-          @Entity(tableName = "hadiths") data class HadithEntity(@PrimaryKey val id: Int, val book: String, val chapter: String, val textArabic: String, val narrator: String, val explanation: String)
-          @Entity(tableName = "radios") data class RadioEntity(@PrimaryKey val id: Int, val name: String, val streamUrl: String)
-          ''')
-
-          wf(f"{PKG}/data/local/dao/Daos.kt", '''
-          package com.hanyakl.risalakhair.data.local.dao
-          import androidx.room.*
-          import com.hanyakl.risalakhair.data.local.entity.*
-          import kotlinx.coroutines.flow.Flow
-          @Dao interface QuranDao {
-              @Query("SELECT * FROM ayahs WHERE pageNumber = :page ORDER BY id ASC") fun getAyahsByPage(page: Int): Flow<List<AyahEntity>>
-              @Query("SELECT * FROM tafsir WHERE ayahId = :ayahId LIMIT 1") suspend fun getTafsir(ayahId: Int): TafsirEntity?
-          }
-          @Dao interface HadithDao { @Query("SELECT * FROM hadiths ORDER BY id ASC") fun getAllHadiths(): Flow<List<HadithEntity>> }
-          @Dao interface RadioDao { @Query("SELECT * FROM radios ORDER BY id ASC") fun getAllRadios(): Flow<List<RadioEntity>> }
-          ''')
-
-          wf(f"{PKG}/data/local/AppDatabase.kt", '''
-          package com.hanyakl.risalakhair.data.local
-          import androidx.room.*
-          import com.hanyakl.risalakhair.data.local.dao.*
-          import com.hanyakl.risalakhair.data.local.entity.*
-          @Database(entities = [SurahEntity::class, AyahEntity::class, AyahFtsEntity::class, TafsirEntity::class, HadithEntity::class, RadioEntity::class], version = 1, exportSchema = false)
-          abstract class AppDatabase : RoomDatabase() {
-              abstract fun quranDao(): QuranDao
-              abstract fun hadithDao(): HadithDao
-              abstract fun radioDao(): RadioDao
-          }
-          ''')
-
-          wf(f"{PKG}/di/DatabaseModule.kt", '''
-          package com.hanyakl.risalakhair.di
-          import android.content.Context
-          import androidx.room.Room
-          import com.hanyakl.risalakhair.data.local.AppDatabase
-          import dagger.*
-          import dagger.hilt.InstallIn
-          import dagger.hilt.android.qualifiers.ApplicationContext
-          import dagger.hilt.components.SingletonComponent
-          import javax.inject.Singleton
-          @Module @InstallIn(SingletonComponent::class)
-          object DatabaseModule {
-              @Provides @Singleton fun provideDb(@ApplicationContext ctx: Context): AppDatabase =
-                  Room.databaseBuilder(ctx, AppDatabase::class.java, "quran_master.db").createFromAsset("database/quran_master.db").fallbackToDestructiveMigration().build()
-              @Provides fun provideQuranDao(db: AppDatabase) = db.quranDao()
-              @Provides fun provideHadithDao(db: AppDatabase) = db.hadithDao()
-              @Provides fun provideRadioDao(db: AppDatabase) = db.radioDao()
-          }
           ''')
 
           wf(f"{PKG}/service/QuranAudioService.kt", '''
@@ -270,51 +170,94 @@ jobs:
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.text.style.TextAlign
           import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
           import androidx.core.content.ContextCompat
           import androidx.media3.common.*
           import androidx.media3.session.*
-          import com.hanyakl.risalakhair.data.local.dao.*
           import com.hanyakl.risalakhair.service.QuranAudioService
           import dagger.hilt.android.AndroidEntryPoint
-          import javax.inject.Inject
 
           private val Gold = Color(0xFFD4AF37)
-          private val DarkScheme = darkColorScheme(primary = Gold, onPrimary = Color(0xFF0D0D0D), background = Color(0xFF0D0D0D), surface = Color(0xFF1A1A1A))
+          private val DarkScheme = darkColorScheme(
+              primary = Gold,
+              onPrimary = Color(0xFF0D0D0D),
+              background = Color(0xFF0D0D0D),
+              surface = Color(0xFF1A1A1A)
+          )
 
-          @AndroidEntryPoint class MainActivity : ComponentActivity() {
-              @Inject lateinit var quranDao: QuranDao
-              @Inject lateinit var hadithDao: HadithDao
-              @Inject lateinit var radioDao: RadioDao
+          data class Ayah(val num: Int, val text: String, val tafsir: String)
+          data class Hadith(val title: String, val text: String, val exp: String)
+          data class RadioStation(val name: String, val url: String)
+
+          @AndroidEntryPoint
+          class MainActivity : ComponentActivity() {
               private var mediaController: MediaController? = null
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-                  val token = SessionToken(this, ComponentName(this, QuranAudioService::class.java))
-                  MediaController.Builder(this, token).buildAsync().apply {
-                      addListener({ mediaController = get() }, ContextCompat.getMainExecutor(this@MainActivity))
-                  }
+                  try {
+                      val token = SessionToken(this, ComponentName(this, QuranAudioService::class.java))
+                      MediaController.Builder(this, token).buildAsync().apply {
+                          addListener({
+                              try { mediaController = get() } catch (_: Exception) {}
+                          }, ContextCompat.getMainExecutor(this@MainActivity))
+                      }
+                  } catch (_: Exception) {}
+
+                  val fatihah = listOf(
+                      Ayah(1, "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", "أبدأ قراءة القرآن باسم الله مستعيناً به، الرحمن الذي وسعت رحمته جميع الخلق، الرحيم بالمؤمنين."),
+                      Ayah(2, "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", "الثناء على الله بصفاته التي كلّها أوصاف كمال، وبنعمه الظاهرة والباطنة."),
+                      Ayah(3, "الرَّحْمَٰنِ الرَّحِيمِ", "الرحمن الذي وسعت رحمته كل شيء، الرحيم بالمؤمنين."),
+                      Ayah(4, "مَالِكِ يَوْمِ الدِّينِ", "هو سبحانه وحده مالك يوم القيامة، يوم الجزاء والحساب."),
+                      Ayah(5, "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ", "إنا نخصك وحدك بالعبادة، ونستعين بك وحدك في جميع أمورنا."),
+                      Ayah(6, "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ", "دلّنا وأرشدنا ووفّقنا إلى الطريق المستقيم، وهو الإسلام."),
+                      Ayah(7, "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ", "طريق الذين أنعمت عليهم من النبيين والصديقين والشهداء والصالحين.")
+                  )
+
+                  val hadiths = listOf(
+                      Hadith("النية", "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى...", "أصل عظيم في الإسلام وعليه مدار قبول الأعمال."),
+                      Hadith("مراتب الدين", "الإسلام أن تشهد أن لا إله إلا الله وأن محمدًا رسول الله...", "حديث جبريل عليه السلام الجامع لأركان الإسلام والإيمان والإحسان.")
+                  )
+
+                  val radios = listOf(
+                      RadioStation("إذاعة القرآن الكريم - القاهرة", "https://stream.radiojar.com/8s5u5tpdtwzuv"),
+                      RadioStation("إذاعة الشيخ ماهر المعيقلي", "https://backup.qurango.net/radio/maher"),
+                      RadioStation("إذاعة الشيخ مشاري العفاسي", "https://backup.qurango.net/radio/mishary"),
+                      RadioStation("إذاعة الشيخ عبد الباسط عبد الصمد", "https://backup.qurango.net/radio/abdulbasit_abdulsamad_mojawwad"),
+                      RadioStation("إذاعة تلاوات خاشعة", "https://backup.qurango.net/radio/salma")
+                  )
+
                   setContent {
                       MaterialTheme(colorScheme = DarkScheme) {
                           var tab by remember { mutableIntStateOf(0) }
                           var title by remember { mutableStateOf("اختر إذاعة") }
                           var playing by remember { mutableStateOf(false) }
-                          val ayahs by quranDao.getAyahsByPage(1).collectAsState(emptyList())
-                          val hadiths by hadithDao.getAllHadiths().collectAsState(emptyList())
-                          val radios by radioDao.getAllRadios().collectAsState(emptyList())
+                          var selectedTafsir by remember { mutableStateOf<Ayah?>(null) }
 
                           Scaffold(
                               bottomBar = {
                                   Column {
                                       Surface(tonalElevation = 8.dp) {
-                                          Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                              Text(title, color = Gold, modifier = Modifier.weight(1f))
+                                          Row(
+                                              Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                              verticalAlignment = Alignment.CenterVertically
+                                          ) {
+                                              Text(title, color = Gold, modifier = Modifier.weight(1f), maxLines = 1)
                                               IconButton(onClick = {
                                                   mediaController?.let {
                                                       if (it.isPlaying) { it.pause(); playing = false }
                                                       else { it.play(); playing = true }
                                                   }
-                                              }) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Gold) }
+                                              }) {
+                                                  Icon(
+                                                      if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                      contentDescription = null,
+                                                      tint = Gold
+                                                  )
+                                              }
                                           }
                                       }
                                       NavigationBar {
@@ -327,25 +270,77 @@ jobs:
                           ) { pad ->
                               LazyColumn(Modifier.padding(pad).padding(16.dp)) {
                                   when (tab) {
-                                      0 -> items(ayahs) { a -> Text("${a.textUthmani} ﴿${a.ayahNumber}﴾", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp)); HorizontalDivider() }
-                                      1 -> items(hadiths) { h -> ListItem(headlineContent = { Text(h.chapter, color = Gold) }, supportingContent = { Text(h.textArabic) }); HorizontalDivider() }
+                                      0 -> {
+                                          item {
+                                              Text(
+                                                  "سُورَةُ الْفَاتِحَةِ",
+                                                  color = Gold,
+                                                  fontSize = 22.sp,
+                                                  fontWeight = FontWeight.Bold,
+                                                  textAlign = TextAlign.Center,
+                                                  modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+                                              )
+                                          }
+                                          items(fatihah) { a ->
+                                              Text(
+                                                  text = "${a.text} ﴿${a.num}﴾",
+                                                  style = MaterialTheme.typography.headlineSmall.copy(lineHeight = 40.sp),
+                                                  modifier = Modifier.fillMaxWidth().clickable { selectedTafsir = a }.padding(vertical = 8.dp)
+                                              )
+                                              HorizontalDivider(color = Gold.copy(alpha = 0.25f))
+                                          }
+                                      }
+                                      1 -> items(hadiths) { h ->
+                                          ListItem(
+                                              headlineContent = { Text(h.title, color = Gold, fontWeight = FontWeight.Bold) },
+                                              supportingContent = { Text("${h.text}\n\n${h.exp}") }
+                                          )
+                                          HorizontalDivider(color = Gold.copy(alpha = 0.25f))
+                                      }
                                       2 -> items(radios) { r ->
-                                          ListItem(headlineContent = { Text(r.name) }, modifier = Modifier.clickable {
-                                              val item = MediaItem.Builder().setUri(r.streamUrl).setMediaMetadata(MediaMetadata.Builder().setTitle(r.name).build()).build()
-                                              mediaController?.apply { setMediaItem(item); prepare(); play() }
-                                              title = r.name; playing = true
-                                          }); HorizontalDivider()
+                                          ListItem(
+                                              headlineContent = { Text(r.name) },
+                                              modifier = Modifier.clickable {
+                                                  try {
+                                                      val item = MediaItem.Builder()
+                                                          .setUri(r.url)
+                                                          .setMediaMetadata(MediaMetadata.Builder().setTitle(r.name).build())
+                                                          .build()
+                                                      mediaController?.apply { setMediaItem(item); prepare(); play() }
+                                                      title = r.name
+                                                      playing = true
+                                                  } catch (_: Exception) {}
+                                              }
+                                          )
+                                          HorizontalDivider(color = Gold.copy(alpha = 0.25f))
                                       }
                                   }
+                              }
+
+                              if (selectedTafsir != null) {
+                                  AlertDialog(
+                                      onDismissRequest = { selectedTafsir = null },
+                                      title = { Text("التفسير الميسر - آية ${selectedTafsir!!.num}", color = Gold) },
+                                      text = { Text(selectedTafsir!!.tafsir) },
+                                      confirmButton = {
+                                          TextButton(onClick = { selectedTafsir = null }) {
+                                              Text("إغلاق", color = Gold)
+                                          }
+                                      }
+                                  )
                               }
                           }
                       }
                   }
               }
-              override fun onDestroy() { mediaController?.release(); super.onDestroy() }
+
+              override fun onDestroy() {
+                  try { mediaController?.release() } catch (_: Exception) {}
+                  super.onDestroy()
+              }
           }
           ''')
-          print("Project Generated!")
+          print("Fixed Project Generated!")
           EOF
           python generate.py
 
